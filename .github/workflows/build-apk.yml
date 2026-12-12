@@ -15,18 +15,38 @@ jobs:
         with:
           channel: stable
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Gerar estrutura do Flutter e reaplicar o código
         run: |
+          set -euo pipefail
+          echo "== 1/6 guardar código atual =="
           mkdir -p /tmp/custom
           cp -r lib test pubspec.yaml /tmp/custom/
           cp android/app/src/main/kotlin/br/examesaude/app/MainActivity.kt /tmp/custom/
-          flutter create --platforms=android --org br.examesaude --project-name exame_saude .
+          echo "== 2/6 flutter create limpo em /tmp/gen/app =="
+          mkdir -p /tmp/gen
+          cd /tmp/gen
+          flutter create --platforms=android --org br.examesaude --project-name exame_saude app
+          cd "$GITHUB_WORKSPACE"
+          echo "== 3/6 copiar android gerado e reaplicar lib/test/pubspec =="
+          rm -rf android
+          cp -r /tmp/gen/app/android .
+          cp /tmp/gen/app/.metadata . 2>/dev/null || true
           rm -rf lib test
           cp -r /tmp/custom/lib /tmp/custom/test .
           cp /tmp/custom/pubspec.yaml .
-          MAIN=$(find android/app/src/main/kotlin -name MainActivity.kt)
+          echo "== 4/6 MainActivity customizada no pacote gerado =="
+          MAIN=$(find android/app/src/main/kotlin -name MainActivity.kt | head -1)
+          echo "MainActivity gerada: $MAIN"
+          test -n "$MAIN"
           cp /tmp/custom/MainActivity.kt "$MAIN"
           sed -i "s/^package .*/package br.examesaude.exame_saude/" "$MAIN"
+          echo "== 5/6 permissões no manifesto e SDK/dependência no gradle =="
+          ls android/app/
           python3 - << 'PY'
           import pathlib, re
           m = pathlib.Path('android/app/src/main/AndroidManifest.xml')
@@ -37,16 +57,23 @@ jobs:
                   '    <queries><package android:name="com.google.android.apps.healthdata" /></queries>\n'
                   '    <application', 1)
               m.write_text(s)
-          g = pathlib.Path('android/app/build.gradle.kts')
+          print('manifesto ok')
+          kts = pathlib.Path('android/app/build.gradle.kts')
+          groovy = pathlib.Path('android/app/build.gradle')
+          g = kts if kts.exists() else groovy
+          print('gradle usado:', g)
           s = g.read_text()
           s = re.sub(r'compileSdk\s*=.*', 'compileSdk = 36', s)
           s = re.sub(r'minSdk\s*=.*', 'minSdk = 28', s)
           s = re.sub(r'targetSdk\s*=.*', 'targetSdk = 36', s)
           if 'connect-client' not in s:
               s = s.replace('dependencies {',
-                  'dependencies {\n    implementation("androidx.health.connect:connect-client:1.1.0-beta02")', 1)
-              g.write_text(s)
+                  'dependencies {\n    implementation("androidx.health.connect:connect-client:1.1.0-beta02")\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")', 1)
+          g.write_text(s)
+          print('gradle ok')
           PY
+          echo "== 6/6 estrutura pronta =="
+          find android -name 'build.gradle*' -o -name 'AndroidManifest.xml' -o -name 'MainActivity.kt'
 
       - name: Baixar dependências e testar
         run: |
