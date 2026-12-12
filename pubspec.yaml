@@ -1,0 +1,28 @@
+name: exame_saude
+description: "Envie o PDF do laudo, revise os resultados separados e grave no app de saúde do celular."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.19.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Escolher o PDF do laudo no aparelho.
+  file_picker: ^8.1.2
+  # Extrair texto de PDF no aparelho, sem rede.
+  # Alternativa justificável: syncfusion_flutter_pdf tem licença própria;
+  # confira os termos antes de publicar. Para uso pessoal, ok.
+  syncfusion_flutter_pdf: ^26.2.14
+  # Guardar o FHIR JSON exportado (principalmente no iOS).
+  path_provider: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

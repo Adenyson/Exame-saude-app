@@ -1,0 +1,140 @@
+package br.examesaude.app
+
+import android.net.Uri
+import androidx.health.connect.client.ExperimentalPersonalHealthRecordApi
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.permission.HealthPermission.Companion.PERMISSION_WRITE_MEDICAL_DATA
+import androidx.health.connect.client.records.metadata.FhirVersion
+import androidx.health.connect.client.request.CreateMedicalDataSourceRequest
+import androidx.health.connect.client.request.UpsertMedicalResourceRequest
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Canal nativo Android: grava o painel do laudo no Health Connect como
+ * registros médicos FHIR (Observation de laboratório).
+ *
+ * A API de Medical Records é EXPERIMENTAL
+ * (ExperimentalPersonalHealthRecordApi, connect-client 1.1.0-beta02+,
+ * compilar com SDK Android 16) e depende do aparelho suportar
+ * FEATURE_PERSONAL_HEALTH_RECORD. Se não suportar, nada é gravado e
+ * o usuário recebe a explicação.
+ */
+@OptIn(ExperimentalPersonalHealthRecordApi::class)
+class MainActivity : FlutterActivity() {
+
+    private val channelName = "exame_saude/health_writer"
+
+    // A permissão é pedida pela tela oficial do Health Connect.
+    // Em app Flutter, o pedido usa o contrato do PermissionController;
+    // aqui registramos o launcher na Activity.
+    private var pendingResult: MethodChannel.Result? = null
+    private var pendingPayload: String? = null
+
+    private val requestPermissions = registerForActivityResult(
+        androidx.health.connect.client.PermissionController
+            .createRequestPermissionResultContract()
+    ) { granted ->
+        val result = pendingResult
+        val payload = pendingPayload
+        pendingResult = null
+        pendingPayload = null
+        if (result == null || payload == null) return@registerForActivityResult
+        if (granted.contains(PERMISSION_WRITE_MEDICAL_DATA)) {
+            writeToHealthConnect(payload, result)
+        } else {
+            result.success("Permissão negada. Nada foi gravado.")
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "importResults") {
+                    val payload = call.argument<String>("payload")
+                    if (payload == null) {
+                        result.error("sem_dados", "Nenhum resultado recebido.", null)
+                    } else {
+                        checkAndImport(payload, result)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun checkAndImport(payload: String, result: MethodChannel.Result) {
+        if (HealthConnectClient.getSdkStatus(this) !=
+            HealthConnectClient.SDK_AVAILABLE
+        ) {
+            result.success(
+                "Health Connect indisponível neste aparelho. Nada foi gravado."
+            )
+            return
+        }
+        val client = HealthConnectClient.getOrCreate(this)
+        val feature = client.features.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_PERSONAL_HEALTH_RECORD
+        )
+        if (feature != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
+            result.success(
+                "Este aparelho não suporta registros médicos no " +
+                    "Health Connect. Nada foi gravado; exporte o FHIR " +
+                    "ou guarde o laudo em arquivo."
+            )
+            return
+        }
+        CoroutineScope(Dispatchers.Main).launch {
+            val granted = client.permissionController.getGrantedPermissions()
+            if (granted.contains(PERMISSION_WRITE_MEDICAL_DATA)) {
+                writeToHealthConnect(payload, result)
+            } else {
+                pendingResult = result
+                pendingPayload = payload
+                requestPermissions.launch(setOf(PERMISSION_WRITE_MEDICAL_DATA))
+            }
+        }
+    }
+
+    private fun writeToHealthConnect(
+        payload: String,
+        result: MethodChannel.Result,
+    ) {
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                val source = client.createMedicalDataSource(
+                    CreateMedicalDataSourceRequest(
+                        fhirBaseUri = Uri.parse("examesaude://laudos-importados"),
+                        displayName = "Laudos importados (Exame Saúde)",
+                        fhirVersion = FhirVersion(4, 0, 1),
+                    )
+                )
+                val fhir: JSONArray = JSONObject(payload).getJSONArray("fhir")
+                val requests = (0 until fhir.length()).map { i ->
+                    UpsertMedicalResourceRequest(
+                        source.id,
+                        source.fhirVersion,
+                        fhir.getJSONObject(i).toString(),
+                    )
+                }
+                val written = client.upsertMedicalResources(requests)
+                result.success(
+                    "Pronto: ${written.size} resultados gravados no " +
+                        "Health Connect. Confira em Registros médicos > " +
+                        "Resultados de laboratório."
+                )
+            } catch (e: Exception) {
+                result.error("falha_gravacao", e.message, null)
+            }
+        }
+    }
+}
