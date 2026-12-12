@@ -8,7 +8,7 @@ import androidx.health.connect.client.permission.HealthPermission.Companion.PERM
 import androidx.health.connect.client.records.metadata.FhirVersion
 import androidx.health.connect.client.request.CreateMedicalDataSourceRequest
 import androidx.health.connect.client.request.UpsertMedicalResourceRequest
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +28,7 @@ import org.json.JSONObject
  * o usuário recebe a explicação.
  */
 @OptIn(ExperimentalPersonalHealthRecordApi::class)
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
 
     private val channelName = "exame_saude/health_writer"
 
