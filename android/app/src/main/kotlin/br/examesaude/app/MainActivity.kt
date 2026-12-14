@@ -5,7 +5,7 @@ import androidx.health.connect.client.ExperimentalPersonalHealthRecordApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission.Companion.PERMISSION_WRITE_MEDICAL_DATA
-import androidx.health.connect.client.records.metadata.FhirVersion
+import androidx.health.connect.client.records.FhirVersion
 import androidx.health.connect.client.request.CreateMedicalDataSourceRequest
 import androidx.health.connect.client.request.UpsertMedicalResourceRequest
 import io.flutter.embedding.android.FlutterFragmentActivity
