@@ -38,11 +38,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _pickPdf() async {
     setState(() => _busy = true);
     try {
-      final picked = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
       );
-      final path = picked?.files.single.path;
+      final path = picked?.path;
       if (path == null) {
         setState(() => _status = 'Nenhum PDF escolhido.');
         return;
