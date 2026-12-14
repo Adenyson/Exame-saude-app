@@ -1,7 +1,7 @@
 package br.examesaude.app
 
 import android.net.Uri
-import androidx.health.connect.client.ExperimentalPersonalHealthRecordApi
+import androidx.health.connect.client.feature.ExperimentalPersonalHealthRecordApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission.Companion.PERMISSION_WRITE_MEDICAL_DATA
