@@ -1,6 +1,8 @@
 package br.examesaude.app
 
 import android.content.Intent
+import android.os.Build
+import java.io.File
 import android.net.Uri
 import androidx.health.connect.client.feature.ExperimentalPersonalHealthRecordApi
 import androidx.health.connect.client.HealthConnectClient
@@ -105,10 +107,22 @@ class MainActivity : FlutterFragmentActivity() {
             HealthConnectFeatures.FEATURE_PERSONAL_HEALTH_RECORD
         )
         if (feature != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
+            // Registros medicos (PHR/FHIR) dependem da versao do
+            // Health Connect do aparelho (recurso do Android 16);
+            // atualizar o app da Play Store nao basta em Android
+            // mais antigo. Caminho alternativo: salvar o FHIR em
+            // arquivo e abrir o compartilhamento.
+            val saved = saveFhirFile(payload)
+            shareFhir(payload)
             result.success(
-                "Este aparelho não suporta registros médicos no " +
-                    "Health Connect. Nada foi gravado; exporte o FHIR " +
-                    "ou guarde o laudo em arquivo."
+                "O Health Connect deste aparelho (Android " +
+                    Build.VERSION.RELEASE + ") ainda não suporta " +
+                    "registros médicos de laboratório; esse recurso " +
+                    "exige Health Connect/Android recentes (Android 16). " +
+                    "Nada foi gravado no Health Connect. Salvei os " +
+                    "resultados em arquivo FHIR" +
+                    (if (saved != null) " ($saved)" else "") +
+                    " e abri o compartilhamento para você guardar/enviar."
             )
             return
         }
@@ -121,6 +135,30 @@ class MainActivity : FlutterFragmentActivity() {
                 pendingPayload = payload
                 requestPermissions.launch(setOf(PERMISSION_WRITE_MEDICAL_DATA))
             }
+        }
+    }
+
+    private fun saveFhirFile(payload: String): String? {
+        return try {
+            val dir = getExternalFilesDir(null) ?: filesDir
+            val file = File(dir, "exame-saude-fhir.json")
+            file.writeText(payload)
+            file.absolutePath
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun shareFhir(payload: String) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "Resultados de exame (FHIR)")
+                putExtra(Intent.EXTRA_TEXT, payload)
+            }
+            startActivity(Intent.createChooser(send, "Guardar resultados do exame"))
+        } catch (e: Exception) {
+            // arquivo salvo continua sendo o caminho alternativo
         }
     }
 
