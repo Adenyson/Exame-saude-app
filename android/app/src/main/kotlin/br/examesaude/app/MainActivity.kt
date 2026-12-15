@@ -1,4 +1,4 @@
-package br.examesaude.app
+package com.adenyson.examesaude
 
 import android.content.Intent
 import android.os.Build
