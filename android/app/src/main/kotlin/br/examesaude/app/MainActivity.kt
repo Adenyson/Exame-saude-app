@@ -1,5 +1,6 @@
 package br.examesaude.app
 
+import android.content.Intent
 import android.net.Uri
 import androidx.health.connect.client.feature.ExperimentalPersonalHealthRecordApi
 import androidx.health.connect.client.HealthConnectClient
@@ -72,13 +73,32 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun checkAndImport(payload: String, result: MethodChannel.Result) {
-        if (HealthConnectClient.getSdkStatus(this) !=
-            HealthConnectClient.SDK_AVAILABLE
-        ) {
-            result.success(
-                "Health Connect indisponível neste aparelho. Nada foi gravado."
-            )
-            return
+        // Distinguir os status: "instalado mas desatualizado" nao e
+        // "indisponivel". A biblioteca 1.1.0-beta02 (registros medicos)
+        // exige provedor do Health Connect mais novo que o de muitos
+        // aparelhos; nesse caso o status e PROVIDER_UPDATE_REQUIRED.
+        when (HealthConnectClient.getSdkStatus(this)) {
+            HealthConnectClient.SDK_AVAILABLE -> Unit
+            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+                openHealthConnectInStore()
+                result.success(
+                    "O Health Connect está instalado, mas desatualizado " +
+                        "para gravar registros médicos. Abri a Play Store: " +
+                        "toque em Atualizar no Health Connect, volte aqui " +
+                        "e toque em Importar de novo. Nada foi gravado ainda."
+                )
+                return
+            }
+            else -> {
+                openHealthConnectInStore()
+                result.success(
+                    "Health Connect não encontrado neste aparelho. Abri a " +
+                        "Play Store: instale/atualize o Health Connect, " +
+                        "volte aqui e toque em Importar de novo. " +
+                        "Nada foi gravado ainda."
+                )
+                return
+            }
         }
         val client = HealthConnectClient.getOrCreate(this)
         val feature = client.features.getFeatureStatus(
@@ -100,6 +120,25 @@ class MainActivity : FlutterFragmentActivity() {
                 pendingResult = result
                 pendingPayload = payload
                 requestPermissions.launch(setOf(PERMISSION_WRITE_MEDICAL_DATA))
+            }
+        }
+    }
+
+    private fun openHealthConnectInStore() {
+        val pkg = "com.google.android.apps.healthdata"
+        val intents = listOf(
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")),
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+            ),
+        )
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return
+            } catch (e: Exception) {
+                // tenta o proximo; se nenhum abrir, a mensagem orienta
             }
         }
     }
